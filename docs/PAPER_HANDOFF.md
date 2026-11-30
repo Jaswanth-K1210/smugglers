@@ -172,8 +172,8 @@ Also check: every `\cite{}` key exists in `refs.bib`, and no bib entry is uncite
 ## 6. Still open (do not invent these)
 
 - **34 newly over-wide detections** need AIS identity counts from GFW. GFW's presence
-  API is down. Keep the red `\tbd` note until notebook `07_tierc.ipynb` §8a–8c is
-  rerun and the result is added to RESULTS. The STS count of 12 may change.
+  API is down. The paper states this as a limitation ("tier C may grow"); update it
+  after notebook `07_tierc.ipynb` §8a–8c is rerun and the result is in RESULTS.
 - **Zenodo DOI** in the abstract is `XXXXXXX`.
 - **Template:** preamble is IEEEtran as a stand-in; swap for the official IGARSS 2027
   kit. Body should need no change.

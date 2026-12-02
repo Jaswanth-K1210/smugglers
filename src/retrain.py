@@ -235,7 +235,9 @@ class Plan:
         """YOLO dataset for one setting (labels, data, channels). Cached by name."""
         rot = self.cfg["train"]["aug"][st["aug"]]["rot90_copies"]
         key = f"ds_{st['labels']}_{st['data']}_{st['channels']}{'_rot90' if rot else ''}"
-        out = self.root / "datasets" / key
+        # local disk: Drive cannot hold symlinks and is slow to train from; rebuilt in
+        # seconds after a disconnect, while tile sources and runs stay on Drive
+        out = Path(self.cfg["paths"]["datasets"]) / key
         if (out / "data.yaml").exists():
             return out / "data.yaml"
         clean = st["labels"] == "clean"
@@ -275,7 +277,7 @@ class Plan:
                 lines = [ln for ln in lines if ln.strip()]
                 dst = out / split_name / "images" / p.name
                 if not dst.exists():
-                    os.symlink(swap(p), dst)
+                    shutil.copy(swap(p), dst)
                 (out / split_name / "labels" / f"{p.stem}.txt").write_text("\n".join(lines) + "\n")
                 if split_name == "train" and rot:
                     img = np.asarray(Image.open(swap(p)))
@@ -350,7 +352,7 @@ def per_region(plan, weights, data_yaml, imgsz, split_name="test"):
         for kind in ("images", "labels"):
             (s / kind).mkdir(parents=True)
         for p in sub:
-            os.symlink(p.resolve(), s / "images" / p.name)
+            shutil.copy(p, s / "images" / p.name)
             shutil.copy(d / split_name / "labels" / f"{p.stem}.txt", s / "labels" / f"{p.stem}.txt")
         y = s / "data.yaml"
         y.write_text(yaml.safe_dump({"path": str(s), "train": "images", "val": "images",
@@ -371,7 +373,7 @@ def verified_yaml(plan, channels):
             (d / kind).mkdir(parents=True, exist_ok=True)
         for p in (v / "images").glob("*.png"):
             if (ch / p.name).exists() and not (d / "images" / p.name).exists():
-                os.symlink(ch / p.name, d / "images" / p.name)
+                shutil.copy(ch / p.name, d / "images" / p.name)
                 shutil.copy(v / "labels" / f"{p.stem}.txt", d / "labels" / f"{p.stem}.txt")
         v = d
     y = v / "data.yaml"

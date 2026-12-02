@@ -2,6 +2,7 @@
 seed: 0
 paths:
   root: /content/drive/MyDrive/opensts          # outputs, runs, new tiles
+  datasets: /content/datasets                   # YOLO layouts, Colab local disk (fast, rebuilt on reconnect)
   old_root: /content/drive/MyDrive/darksts      # existing tiles_multi, hunt_* (read only)
   tiles_multi: /content/drive/MyDrive/darksts/tiles_multi   # the 339 tiles of RESULTS §6
   verified: /content/drive/MyDrive/opensts/verified          # hand-checked test tiles (optional)

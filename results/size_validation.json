@@ -1,0 +1,48 @@
+{
+ "overall": {
+  "n": 48,
+  "mae_m": 32.7,
+  "bias_m": 10.7,
+  "mape": 0.219
+ },
+ "by_ais_length_m": {
+  "0-50": {
+   "n": 0,
+   "mae_m": null,
+   "bias_m": null,
+   "mape": null
+  },
+  "50-100": {
+   "n": 11,
+   "mae_m": 29.1,
+   "bias_m": 16.1,
+   "mape": 0.366
+  },
+  "100-150": {
+   "n": 7,
+   "mae_m": 37.4,
+   "bias_m": 36.7,
+   "mape": 0.303
+  },
+  "150-200": {
+   "n": 13,
+   "mae_m": 18.9,
+   "bias_m": 18.5,
+   "mape": 0.108
+  },
+  "200-250": {
+   "n": 8,
+   "mae_m": 41.8,
+   "bias_m": -0.7,
+   "mape": 0.182
+  },
+  "250-400": {
+   "n": 9,
+   "mae_m": 45.0,
+   "bias_m": -17.4,
+   "mape": 0.165
+  }
+ },
+ "mismatch_rate": 0.208,
+ "source": "data/labels: AIS-matched label boxes; lengths 0.5-2x AIS only (label filter)"
+}

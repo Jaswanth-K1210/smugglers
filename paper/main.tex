@@ -60,10 +60,10 @@ come from reception, coverage, equipment failure or processing. We therefore cal
 targets \emph{AIS-unmatched}, never ``dark'', and report them as candidates with the
 evidence for each, not as detections of wrongdoing.
 
-The closest work, Ballinger \cite{ballinger2024}, detects dark STS transfers in
-satellite imagery with deep learning. OpenSTS takes the same goal in a different
-direction: (i) only free data end to end, including AIS outside Denmark from Global
-Fishing Watch (GFW); (ii) an audited AIS-to-SAR auto-labeler whose effect on accuracy is
+The closest works detect STS transfers in satellite imagery with deep learning:
+Ballinger \cite{ballinger2024}, and DarkVessel \cite{darkvessel}, which uses Sentinel-1
+in the Gulf of Laconia. OpenSTS differs in three ways: (i) only free data end to end
+across three regions, including AIS outside Denmark from Global Fishing Watch (GFW); (ii) an audited AIS-to-SAR auto-labeler whose effect on accuracy is
 measured; and (iii) graded evidence tiers with an independent GFW cross-check instead
 of a binary label.
 
@@ -75,16 +75,22 @@ candidates with tiered evidence and stated limits.
 
 \section{Related Work}
 \label{sec:related}
-% DRAFT by Claude: rewrite; cut first if over 4 pages.
-SAR ship detection is commonly benchmarked on SSDD \cite{li2017} and HRSID
-\cite{wei2020}, small chips with manual boxes, and on xView3-SAR \cite{paolo2022},
-which pairs full Sentinel-1 scenes with AIS-derived labels to find vessels that do not
-broadcast. Paolo et al.\ \cite{paolo2024} extended this to a global map of vessels
-missing from public AIS. On the AIS side, GFW, building on \cite{kroodsma2018},
-publishes encounter events between broadcasting vessels, and Miller et
-al.\ \cite{miller2018} characterised transshipment from AIS alone; both see only
-vessels that transmit. Ballinger \cite{ballinger2024} combines the two views for STS;
-OpenSTS differs as set out above and adds tiers that state what the radar shows.
+% DRAFT by Claude: rewrite; cut first if over 4 pages. MOSA (Cai et al., Remote
+% Sens. 2026, doi 10.3390/rs18030473) is RETRACTED: do not cite it.
+For STS screening, Ballinger \cite{ballinger2024} detects dark STS transfers with deep
+learning, and DarkVessel \cite{darkvessel} fine-tunes YOLOv8 on Sentinel-1 to find ships
+and STS transfers in the Gulf of Laconia and match them to AIS, with no accuracy figures
+reported. For vessels missing from AIS, Paolo et al.\ \cite{paolo2024} map industrial
+vessels absent from public AIS worldwide with Sentinel-1; Paltrinieri et
+al.\ \cite{paltrinieri2026} estimate gross tonnage from SAR to decide which ships must
+carry AIS; DarkVesselNet \cite{sharma2026} fuses SAR, optical and AIS-trajectory cues,
+so far validated by software tests; and SatShipAI \cite{nasios2025} reports six years of
+operational sensor-fused surveillance. SAR detectors are benchmarked on SSDD
+\cite{li2017}, HRSID \cite{wei2020} and xView3-SAR \cite{paolo2022}, whose labels
+combine AIS matching with manual review, and Miller et al.\ \cite{miller2018} study
+transshipment from AIS encounters, which see only broadcasting vessels. OpenSTS works on
+free 10\,m Sentinel-1 and reports measured results from audited labels in three named
+regions, with evidence tiers that state what the radar shows.
 
 \section{Data and Method}
 \label{sec:method}
@@ -304,7 +310,9 @@ Detection accuracy is modest (vessel mAP50 $\approx$0.5 within the training regi
 validation tiles, 11 STS instances); the learned \emph{sts} class is
 unreliable on the multi-region split, so STS candidates come from geometry, not the
 classifier. Pseudo-labels in Oman and Laconia are confirmed with GFW AIS, so GFW is not
-fully independent there. Recall is near zero within 3\,km of shore. A single C-band VV
+fully independent there. Recall is near zero within 3\,km of shore. OpenSTS does not estimate whether a vessel must carry AIS beyond
+the 100\,m length cut, so exempt vessels can appear AIS-unmatched, and its scores on
+auto-labeled 10\,m tiles are not comparable to manually labeled benchmarks. A single C-band VV
 sensor at 10\,m merges rafted hulls and cannot see cargo, and \textbf{no STS candidate
 has been confirmed}: confirmation needs optical imagery close to the radar time, which
 free sensors rarely provide. OpenSTS's contribution is therefore openness, low cost and

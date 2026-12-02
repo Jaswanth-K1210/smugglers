@@ -1,0 +1,65 @@
+# T-1 detector retraining. Every path and threshold the notebook uses lives here.
+seed: 0
+paths:
+  root: /content/drive/MyDrive/opensts          # outputs, runs, new tiles
+  old_root: /content/drive/MyDrive/darksts      # existing tiles_multi, hunt_* (read only)
+  tiles_multi: /content/drive/MyDrive/darksts/tiles_multi   # the 339 tiles of RESULTS §6
+  verified: /content/drive/MyDrive/opensts/verified          # hand-checked test tiles (optional)
+  xview3_yolo: /content/drive/MyDrive/opensts/xview3_yolo    # data.yaml of a YOLO-format xView3 set (optional)
+
+split:
+  # The §6b split: build_dataset(seed 0, val_frac 0.25) held out 20 scenes = 55 tiles.
+  # Those become the frozen TEST set; validation is re-drawn from the rest.
+  old_val_frac: 0.25
+  expect_test_tiles: 55
+  val_frac: 0.2
+  exclude_scene_files: [results/sts_groundtruth.csv]   # T1 eval passes never train
+
+labels:                 # E1 label cleaning (Skagen / DMA AIS only; GFW gives no dimensions)
+  ais_box: true         # box from AIS length x width at heading, centred on the blob
+  max_gap_s: 1200       # drop ships whose bracketing AIS fixes are > 20 min apart
+  # AIS is always interpolated to the acquisition second (autolabel.ais_at); no switch.
+
+scaling:                # E2: extra scenes, train/val only
+  skagen: {start: "2026-05-01", end: "2026-06-30", max_scenes: 12}   # DMA AIS day files, ~650 MB each
+  oman: {max_tiles: 1200}       # pseudo-labels from hunt_oman/all_checked.csv; higher cap = more scenes
+  laconia: {max_tiles: 400}
+
+channels:               # E3: VV, VH, VV-VH (dB of uncalibrated GRD DN: 20*log10(DN))
+  vv_db: [25, 60]       # fixed clip; 2025-06-08 Skagen VV: p1 25.6, median 32.9, p99.9 48.3 dB
+  vh_db: [15, 50]       # VH ~10 dB below VV over sea
+  ratio_db: [0, 20]
+
+train:
+  epochs: 80
+  batch: 16
+  patience: 30
+  imgsz: 1024
+  aug:
+    # exactly src/train.py's settings, so E0 reproduces the served model's training
+    old: {rot90_copies: false, args: {hsv_h: 0.0, hsv_s: 0.0, hsv_v: 0.2, degrees: 180, flipud: 0.5,
+                                      fliplr: 0.5, mosaic: 0.5, scale: 0.3}}
+    # flips + 90-degree turns (made offline: Ultralytics only rotates by arbitrary angles), mild scale, no HSV
+    sar: {rot90_copies: true, args: {hsv_h: 0.0, hsv_s: 0.0, hsv_v: 0.0, degrees: 0.0, flipud: 0.5,
+                                     fliplr: 0.5, mosaic: 0.5, scale: 0.2, translate: 0.1}}
+
+# Run in order; each step starts from the best (by VALIDATION vessel mAP50) of the step before.
+experiments:
+  - {id: E0, note: baseline reproduce, aug: old}
+  - {id: E0b, note: "SAR augmentation: flips + 90-degree turns, no HSV", aug: sar}
+  - {id: E1, note: cleaned labels, labels: clean}
+  - {id: E2, note: scaled data, data: scaled}
+  - {id: E3, note: VV/VH/ratio channels, channels: vvvh}
+  - {id: E4, note: imgsz 1280 (1024 is already the baseline), imgsz: 1280}
+  - {id: E5, note: P2 head, p2: true}
+  - {id: E6s, note: size s, size: s}
+  - {id: E6m, note: size m, size: m}
+  - {id: E7, note: xView3 pretrain + fine-tune, xview3: true, optional: true}
+
+minutes_per_epoch_a100: {yolo26n: 0.15, yolo26s: 0.3, yolo26m: 0.6}   # rough, for the plan printout
+
+sliced:                 # SAHI on full test scenes, best model only
+  slice: 1024
+  overlap: 0.2
+  conf: 0.25
+  iou_match: 0.3

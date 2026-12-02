@@ -33,6 +33,8 @@ COLS = {
     "ship type": "ship_type",
     "length": "length",
     "width": "width",
+    "cog": "cog",
+    "heading": "heading",
     "navigational status": "nav_status",
 }
 

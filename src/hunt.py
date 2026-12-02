@@ -210,16 +210,18 @@ def hull_shape(res, k=30.0, half=40):
     return out
 
 
-def mark_wide(res, q=0.99, min_n=50):
+def mark_wide(res, q=0.99, min_n=50, cut=None):
     """Flag hulls wider than the q-quantile of AIS-matched ships in their length band.
 
     AIS-matched ships are overwhelmingly single hulls, so they set what one ship
     measures like in this region's imagery. Returns (res, {band: cutoff_m}).
+    `cut` ({band: m}) uses fixed cutoffs instead, for windows with no AIS.
     """
-    m = res[res.category != dark_sts.AIS_UNMATCHED]
-    band = {b: m[(m.hull_m >= b[0]) & (m.hull_m < b[1])].beam_m.dropna() for b in BANDS}
-    # too few matched ships and p99 is just the widest one seen: flag nothing in that band
-    cut = {b: v.quantile(q) if len(v) >= min_n else np.nan for b, v in band.items()}
+    if cut is None:
+        m = res[res.category != dark_sts.AIS_UNMATCHED]
+        band = {b: m[(m.hull_m >= b[0]) & (m.hull_m < b[1])].beam_m.dropna() for b in BANDS}
+        # too few matched ships and p99 is just the widest one seen: flag nothing in that band
+        cut = {b: v.quantile(q) if len(v) >= min_n else np.nan for b, v in band.items()}
     wide = np.zeros(len(res), bool)
     for (lo, hi), c in cut.items():
         wide |= ((res.hull_m >= lo) & (res.hull_m < hi) & (res.beam_m > c)).to_numpy()
@@ -383,12 +385,20 @@ def gfw_encounters(start, end, box):
         total, entries = gfw.events("encounters", start, end, box=box, limit=100, offset=offset)
         for e in entries:
             p = e.get("position") or {}
-            rows.append({"lat": p.get("lat"), "lon": p.get("lon"),
+            rows.append({"id": e.get("id"), "lat": p.get("lat"), "lon": p.get("lon"),
                          "start": pd.Timestamp(e["start"]).tz_localize(None),
-                         "end": pd.Timestamp(e["end"]).tz_localize(None)})
+                         "end": pd.Timestamp(e["end"]).tz_localize(None),
+                         "mmsi_a": (e.get("vessel") or {}).get("ssvid"),
+                         "mmsi_b": ((e.get("encounter") or {}).get("vessel") or {}).get("ssvid")})
         offset += len(entries)
         if not entries or offset >= total:
-            return pd.DataFrame(rows, columns=["lat", "lon", "start", "end"])
+            return pd.DataFrame(rows, columns=["id", "lat", "lon", "start", "end", "mmsi_a", "mmsi_b"])
+
+
+def tiers(evidence):
+    """A two hulls <=150 m, B two hulls 150-500 m, C one over-wide hull or the sts class."""
+    return np.where(evidence.str.contains("rafted"), "A",
+                    np.where(evidence.str.contains("pair"), "B", "C"))
 
 
 def mark_encounters(c, enc, radius_m=2000, pad_h=2):
@@ -476,8 +486,7 @@ def run(region, start="2026-07-01", end="2026-09-26", weights=None, out=None, re
         # Hulls touching (rafted / one over-wide blob / sts class) is a transfer;
         # 150-500 m apart in a crowded anchorage may just be neighbours.
         sts["touching"] = sts.evidence.str.contains("rafted|wide|sts_class")
-        sts["tier"] = np.where(sts.evidence.str.contains("rafted"), "A",
-                      np.where(sts.evidence.str.contains("pair"), "B", "C"))
+        sts["tier"] = tiers(sts.evidence)
         sts = sts.sort_values(["dark_sts", "tier", "missing", "conf"],
                               ascending=[False, True, False, False])
         sts.to_csv(out / "sts_candidates.csv", index=False)

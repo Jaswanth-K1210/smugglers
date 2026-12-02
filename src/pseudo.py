@@ -41,7 +41,8 @@ def boxes_for(g, tif):
     return pd.DataFrame(keep, columns=cols), pd.DataFrame(skip, columns=cols)
 
 
-def build(regions=("oman", "laconia"), root=ROOT, out_dir=autolabel.TILES, max_tiles=400):
+def build(regions=("oman", "laconia"), root=ROOT, out_dir=autolabel.TILES, max_tiles=400,
+          exclude=frozenset()):
     """Write tiles + YOLO labels from hunt_<region>/all_checked.csv, up to max_tiles per region.
 
     The cap keeps one busy region from outweighing the others; scenes are taken
@@ -56,6 +57,8 @@ def build(regions=("oman", "laconia"), root=ROOT, out_dir=autolabel.TILES, max_t
         for scene, g in scenes[::step]:
             if n_tiles >= max_tiles:
                 break
+            if scene in exclude:                                   # frozen test scenes
+                continue
             try:
                 tif = scene_tif(g.tif.iloc[0], region, root)
                 keep, skip = boxes_for(g, tif)

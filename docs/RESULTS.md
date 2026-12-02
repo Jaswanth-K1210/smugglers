@@ -486,3 +486,40 @@ tested in `tests/test_detector_calibration.py`.
 
 *Pending* — one-scene cost and quality check first (`src/fetch_cdse.py`), then a
 paired retrain if it is worth the processing units.
+
+
+## 7. Competitor check, STS ground truth, size and coverage (2026-12-02)
+
+**Related work check.** MOSA (Cai et al., Remote Sens. 18(3):473, 2026,
+doi 10.3390/rs18030473) is **retracted** (MDPI title "RETRACTED: ..."); not cited.
+Cited instead: DarkVessel (github.com/matm01/DarkVessel; YOLOv8 on Sentinel-1, Gulf of
+Laconia, no accuracy figures in its README), Paltrinieri et al. (arXiv:2607.18051),
+DarkVesselNet (arXiv:2606.00445; validated by software tests only), SatShipAI
+(Electronics 14(18):3648, 2025).
+
+**STS ground truth from GFW encounters (`src/sts_eval.py`).** GFW's events API returns
+**0** encounter events for 2026-07-01..2026-10-01 in all three boxes (likely the same
+outage as the presence API), and for 2025: Oman 2, Laconia 2, Skagen 126 (63 distinct;
+GFW lists each once per vessel). Skagen 2025 has 999 Sentinel-1 IW acquisitions in the
+box; **14 distinct encounters were in progress at a pass and inside its footprint (21
+event-pass pairs)**, plus 75 control points (encounter spots with nothing in progress).
+All Skagen 2025 events: AIS on for both ships, so recall measures visibility at 10 m.
+Recall: pending Colab (`colab/t1_t3_t5.ipynb`).
+
+**Hull length vs AIS length (`src/size_check.py`).** 48 AIS-matched ships with AIS
+length, one Skagen scene (2025-06-08 05:31), image-measured hull (`hunt.hull_shape`):
+
+| AIS length | n | MAE (m) | bias (m) | MAPE |
+| --- | --- | --- | --- | --- |
+| all | 48 | 32.7 | +10.7 | 0.219 |
+| 50-100 m | 11 | 29.1 | +16.1 | 0.366 |
+| 100-150 m | 7 | 37.4 | +36.7 | 0.303 |
+| 150-200 m | 13 | 18.9 | +18.5 | 0.108 |
+| 200-250 m | 8 | 41.8 | -0.7 | 0.182 |
+| 250-400 m | 9 | 45.0 | -17.4 | 0.165 |
+
+20.8 % of the 48 differ from AIS by more than 30 %. Biased sample: labels keep only boxes
+0.5-2x AIS length. One scene: indicative only.
+
+**Sentinel-1 coverage, 2025 (`src/coverage.py`).** IW passes covering >= 30 % of the box:
+Skagen 322, Gibraltar 239, Laconia 221, Oman 131. All free.

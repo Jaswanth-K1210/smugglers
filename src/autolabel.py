@@ -121,7 +121,8 @@ def ais_at(scene_t: pd.Timestamp, window_min: int = 30, box=None,
             "lat": b.lat + f * (a.lat - b.lat),
             "lon": b.lon + f * (a.lon - b.lon),
             "sog": b.sog, "name": b["name"], "ship_type": b.ship_type, "length": b.length,
-            "gap_s": span,
+            "width": b.get("width", np.nan), "heading": b.get("heading", np.nan),
+            "cog": b.get("cog", np.nan), "gap_s": span,
         })
     fixes = pd.DataFrame(rows)
     if min_km and len(fixes):
@@ -160,11 +161,38 @@ def _blob_at(img, row, col, half, k=BLOB_K):
     return r0 + ys.min(), c0 + xs.min(), r0 + ys.max(), c0 + xs.max()
 
 
+def ais_box(r0, c0, r1, c1, length, width, heading, cog, sog, res):
+    """Box from AIS length x width at the ship's heading, centred on the blob.
+
+    The blob is where the radar saw the ship (Doppler-shifted), so it keeps the
+    centre; AIS gives the size the blob's threshold may have cut or merged.
+    None when AIS lacks length/width or a direction (heading 511 = unavailable;
+    COG only counts when the ship moves).
+    """
+    ok = lambda v: v is not None and np.isfinite(v)
+    deg = heading if ok(heading) and heading < 360 else (cog if ok(cog) and ok(sog) and sog >= 1 else None)
+    if not (ok(length) and ok(width) and length > 0 and width > 0 and deg is not None):
+        return None
+    t = np.radians(deg)
+    h = (abs(length * np.cos(t)) + abs(width * np.sin(t))) / res / 2    # rows: north-south
+    w = (abs(length * np.sin(t)) + abs(width * np.cos(t))) / res / 2    # cols: east-west
+    cr, cc = (r0 + r1) / 2, (c0 + c1) / 2
+    return int(round(cr - h)), int(round(cc - w)), int(round(cr + h)), int(round(cc + w))
+
+
 def label_scene(tif: Path, sts_events: pd.DataFrame = None, window_min: int = 30,
-                sts_window_min: int = 60, box=None, min_km: float = 1.0):
-    """Boxes for one scene, in pixel coordinates. Returns a DataFrame."""
+                sts_window_min: int = 60, box=None, min_km: float = 1.0,
+                use_ais_box: bool = False, max_gap_s: float = None):
+    """Boxes for one scene, in pixel coordinates. Returns a DataFrame.
+
+    use_ais_box: size boxes from AIS length/width/heading (ais_box) where AIS has them.
+    max_gap_s: drop ships whose two bracketing AIS fixes are further apart than this,
+    since interpolating across a long gap guesses the position.
+    """
     t = scene_time(tif)
     fixes = ais_at(t, window_min, box=box, min_km=min_km)
+    if max_gap_s and len(fixes):
+        fixes = fixes[fixes.gap_s <= max_gap_s].reset_index(drop=True)
     if fixes.empty:
         print(f"{Path(tif).name}: no AIS bracketing {t}")
         return pd.DataFrame()
@@ -187,6 +215,8 @@ def label_scene(tif: Path, sts_events: pd.DataFrame = None, window_min: int = 30
             length_px = max(bb[2] - bb[0], bb[3] - bb[1]) + 1
             if not (MIN_LEN_M <= length_px * res <= MAX_LEN_M):
                 continue
+            if use_ais_box:
+                bb = ais_box(*bb, f.length, f.get("width"), f.get("heading"), f.get("cog"), f.sog, res) or bb
             out.append({"cls": "vessel", "mmsi": f.mmsi, "name": f["name"],
                         "ship_type": f.ship_type, "ais_length": f.length,
                         "r0": bb[0], "c0": bb[1], "r1": bb[2], "c1": bb[3],
@@ -337,7 +367,8 @@ if __name__ == "__main__":
 
 
 def label_many(start: str, end: str, box=None, min_overlap: float = 0.05,
-               max_scenes: int = None, tile_size: int = 1024):
+               max_scenes: int = None, tile_size: int = 1024, out_dir: Path = None,
+               exclude: set = frozenset(), **label_kw):
     """Fetch, label and tile every Sentinel-1 scene over the AOI in a date range.
 
     This is the Colab entry point. AIS is the expensive part — one ~650 MB day
@@ -348,6 +379,7 @@ def label_many(start: str, end: str, box=None, min_overlap: float = 0.05,
     items = [it for it in fetch_s1.search(start, end, box=box)
              if fetch_s1.overlap(it, box) >= min_overlap]
     items.sort(key=lambda it: fetch_s1.overlap(it, box), reverse=True)
+    items = [it for it in items if it["id"] not in exclude]     # e.g. frozen test / eval scenes
     if max_scenes:
         items = items[:max_scenes]
     # Group by day so each AIS day is read once, not once per scene.
@@ -361,11 +393,11 @@ def label_many(start: str, end: str, box=None, min_overlap: float = 0.05,
     for n, it in enumerate(items, 1):
         try:
             tif = fetch_s1.fetch(it, box=box)
-            boxes = label_scene(tif, events, box=box)
+            boxes = label_scene(tif, events, box=box, **label_kw)
             if boxes.empty:
                 print(f"[{n}/{len(items)}] {it['id'][:40]} — no labels")
                 continue
-            tiles = tile_scene(tif, boxes, size=tile_size)
+            tiles = tile_scene(tif, boxes, size=tile_size, out_dir=out_dir)
             total_tiles += tiles
             counts = boxes.cls.value_counts().to_dict()
             summary.append({"scene": Path(tif).stem, "time": it["properties"]["datetime"],
